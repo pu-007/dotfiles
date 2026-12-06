@@ -1,17 +1,96 @@
 import asyncio
-import os
+import ctypes
+from ctypes import wintypes
+import logging
+from pathlib import Path
 import subprocess
 from dataclasses import dataclass
 from time import time
-from typing import Union, List
-
-import pyautogui
-
-# 提前关闭安全保护，防止鼠标移动到角落时引发异常中止
-pyautogui.FAILSAFE = False
+from typing import Union
 
 # ==========================================
-# 1. 任务类型定义 (Task Definitions)
+# 1. 日志配置 (每次启动覆写同目录 autostart.log)
+# ==========================================
+
+LOG_FILE = Path(__file__).resolve().parent / "autostart.log"
+
+logging.basicConfig(
+    filename=LOG_FILE,
+    filemode="w",
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%H:%M:%S",
+    encoding="utf-8",
+)
+logger = logging.getLogger("autostart")
+
+# ==========================================
+# 2. Win32 API 轻量封装 (零第三方依赖)
+# ==========================================
+
+user32 = ctypes.windll.user32
+shell32 = ctypes.windll.shell32
+
+WM_CLOSE = 0x0010
+SW_SHOWNORMAL = 1
+SW_MINIMIZE = 6
+
+WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+user32.IsWindowVisible.argtypes = [wintypes.HWND]
+user32.IsWindowVisible.restype = wintypes.BOOL
+user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+user32.GetWindowTextLengthW.restype = ctypes.c_int
+user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+user32.GetWindowTextW.restype = ctypes.c_int
+user32.PostMessageW.argtypes = [
+    wintypes.HWND,
+    wintypes.UINT,
+    wintypes.WPARAM,
+    wintypes.LPARAM,
+]
+user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+shell32.ShellExecuteW.argtypes = [
+    wintypes.HWND,
+    wintypes.LPCWSTR,
+    wintypes.LPCWSTR,
+    wintypes.LPCWSTR,
+    wintypes.LPCWSTR,
+    ctypes.c_int,
+]
+shell32.ShellExecuteW.restype = ctypes.c_ssize_t
+
+
+def _find_windows_by_title(target: str) -> list[int]:
+    """不区分大小写，查找所有包含目标标题的可见窗口句柄"""
+    # WARN: 此处为子串模糊匹配，若后续手动重跑脚本，标题包含关键词的浏览器或编辑器窗口可能被误关
+    matched: list[int] = []
+    target_lower = target.lower()
+
+    def _enum_cb(hwnd, _lparam):
+        if user32.IsWindowVisible(hwnd):
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length > 0:
+                buf = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, buf, length + 1)
+                if target_lower in buf.value.lower():
+                    matched.append(hwnd)
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(_enum_cb), 0)
+    return matched
+
+
+def _operate_windows(hwnds: list[int], action: str):
+    for hwnd in hwnds:
+        if action == "close":
+            user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+        else:
+            user32.ShowWindow(hwnd, SW_MINIMIZE)
+
+
+# ==========================================
+# 3. 任务类型定义 (Task Definitions)
 # ==========================================
 
 
@@ -19,7 +98,7 @@ pyautogui.FAILSAFE = False
 class AppLaunch:
     """定义一个应用程序启动任务"""
 
-    cmd: Union[str, List[str]]
+    cmd: Union[str, list[str]]
     cwd: str | None = None
     hide_window: bool = True
     use_shell: bool = False
@@ -37,13 +116,108 @@ class WindowAction:
     timeout: float = 15.0
 
 
-# ---------------- 独立窗口管理任务 ----------------
-ACTION_TASKS: List[WindowAction] = [
-    WindowAction(title="archlinux", action="close", timeout=15.0),
-    WindowAction(title="CapsLockX", action="close", timeout=15.0),
-]
+# ==========================================
+# 4. 核心执行引擎与调度器 (Core Engine)
+# ==========================================
 
-STARTUP_TASKS: List[AppLaunch] = [
+
+async def manage_window_by_title(
+    title: str, action: str = "close", timeout: float = 10.0, interval: float = 0.5
+) -> bool:
+    """循环检测并操作目标窗口"""
+    end_time = time() + timeout
+    try:
+        while time() <= end_time:
+            hwnds = await asyncio.to_thread(_find_windows_by_title, title)
+            if hwnds:
+                await asyncio.to_thread(_operate_windows, hwnds, action)
+                logger.info(f"窗口操作成功 [{title}] -> {action} (数量: {len(hwnds)})")
+                return True
+            await asyncio.sleep(interval)
+        logger.warning(f"窗口等待超时 [{title}] ({timeout}s)")
+    except Exception:
+        logger.exception(f"窗口操作异常 [{title}]")
+    return False
+
+
+async def execute_app_launch(config: AppLaunch):
+    """处理 AppLaunch 任务，包含程序启动和关联的窗口处理"""
+    cmd_name = config.cmd[0] if isinstance(config.cmd, list) else config.cmd
+
+    def _start_process():
+        try:
+            if config.use_shell:
+                if isinstance(config.cmd, list):
+                    target = config.cmd[0]
+                    params = subprocess.list2cmdline(config.cmd[1:]) or None
+                else:
+                    target = config.cmd
+                    params = None
+                ret = shell32.ShellExecuteW(
+                    None, "open", target, params, config.cwd, SW_SHOWNORMAL
+                )
+                if ret <= 32:
+                    logger.error(f"Shell 启动失败 [{cmd_name}]: 错误码 {ret}")
+                else:
+                    logger.info(f"Shell 启动成功 [{cmd_name}]")
+                return
+
+            flags = 0
+            startupinfo = None
+            if config.hide_window:
+                # 单独使用 CREATE_NO_WINDOW，让子进程（如 nvidia-smi）继承隐藏控制台
+                flags = subprocess.CREATE_NO_WINDOW
+                startupinfo = subprocess.STARTUPINFO()
+                startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+                startupinfo.wShowWindow = subprocess.SW_HIDE
+
+            subprocess.Popen(
+                config.cmd,
+                shell=False,
+                close_fds=True,
+                cwd=config.cwd,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=flags,
+                startupinfo=startupinfo,
+            )
+            logger.info(f"启动成功 [{cmd_name}]")
+        except Exception as e:
+            logger.error(f"启动失败 [{cmd_name}]: {e}")
+
+    # 1. 触发底层启动
+    await asyncio.to_thread(_start_process)
+
+    # 2. 如果配置了启动后关闭窗口，立刻开始非阻塞监听
+    if config.after_launch_close:
+        await manage_window_by_title(
+            config.after_launch_close, "close", config.wait_window_timeout
+        )
+
+
+async def main():
+    """按既定顺序分阶段执行，保证稳定性"""
+    start_ts = time()
+    logger.info("=== 开机自启动脚本开始执行 ===")
+
+    await asyncio.gather(*(execute_app_launch(task) for task in STARTUP_TASKS))
+    await asyncio.gather(
+        *(
+            manage_window_by_title(task.title, task.action, task.timeout)
+            for task in ACTION_TASKS
+        )
+    )
+    await asyncio.gather(*(execute_app_launch(task) for task in POST_STARTUP_TASKS))
+
+    logger.info(f"=== 全部任务执行完毕，总耗时 {time() - start_ts:.2f}s ===")
+
+
+# ==========================================
+# 5. 配置区 (日常编辑直接改这里)
+# ==========================================
+
+STARTUP_TASKS: list[AppLaunch] = [
     # Filee
     # ---------------- 娇贵 GUI 软件 (Shell启动) ----------------
     AppLaunch(
@@ -98,9 +272,11 @@ STARTUP_TASKS: List[AppLaunch] = [
     AppLaunch(r"C:\Users\zion\AppData\Roaming\AltSnap\AltSnap.exe"),
     AppLaunch(r"C:\Users\zion\Apps\SnowAir\SnowAir-Lite.exe"),
     AppLaunch([r"C:\Program Files (x86)\Stardock\Fences\Fences.exe", "/startup"]),
+    # WARN: 路径包含驱动哈希，声卡驱动更新后可能失效（届时看 autostart.log）
     AppLaunch(
         r"C:\Windows\System32\DriverStore\FileRepository\realtekservice.inf_amd64_26f0df01c9da165d\RtkAudUService64.exe"
     ),
+    # WARN: 路径包含 WinGet 包名，软件大版本更新后可能失效
     AppLaunch(
         r"C:\Users\zion\AppData\Local\Microsoft\WinGet\Packages\Martchus.syncthingtray_Microsoft.Winget.Source_8wekyb3d8bbwe\syncthingtray.exe"
     ),
@@ -138,103 +314,26 @@ STARTUP_TASKS: List[AppLaunch] = [
     AppLaunch([r"C:\Program Files\Filee\Filee.exe", "--background"]),
 ]
 
+# ---------------- 独立窗口管理任务 (在 STARTUP_TASKS 之后执行) ----------------
+ACTION_TASKS: list[WindowAction] = [
+    WindowAction(title="archlinux", action="close", timeout=15.0),
+    WindowAction(title="CapsLockX", action="close", timeout=15.0),
+]
 
-# ==========================================
-# 3. 核心执行引擎 (Core Execution Engines)
-# ==========================================
-
-
-async def manage_window_by_title(
-    title: str, action: str = "close", timeout: float = 10.0, interval: float = 0.5
-) -> bool:
-    """循环检测并操作目标窗口"""
-    end_time = time() + timeout
-    while time() <= end_time:
-        windows = await asyncio.to_thread(pyautogui.getWindowsWithTitle, title)
-        if windows:
-            for w in windows:
-                w.close() if action == "close" else w.minimize()
-            return True
-        await asyncio.sleep(interval)
-    return False
-
-
-async def execute_app_launch(config: AppLaunch):
-    """处理 AppLaunch 任务，包含程序启动和关联的窗口处理"""
-
-    def _start_process():
-        try:
-            if config.use_shell:
-                target = config.cmd[0] if isinstance(config.cmd, list) else config.cmd
-                original_cwd = os.getcwd()
-                if config.cwd and os.path.exists(config.cwd):
-                    os.chdir(config.cwd)
-                os.startfile(target)
-                os.chdir(original_cwd)
-                return
-
-            flags = 0
-            startupinfo = None
-            if config.hide_window:
-                # 关键：不要与 DETACHED_PROCESS 混用，单独使用 CREATE_NO_WINDOW
-                # 这样子进程（如 nvidia-smi）会继承隐藏控制台，不会弹窗
-                flags = subprocess.CREATE_NO_WINDOW
-                startupinfo = subprocess.STARTUPINFO()
-                startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-                startupinfo.wShowWindow = subprocess.SW_HIDE
-            else:
-                flags = subprocess.CREATE_NEW_CONSOLE
-
-            subprocess.Popen(
-                config.cmd,
-                shell=False,
-                close_fds=True,
-                cwd=config.cwd,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                creationflags=flags,
-                startupinfo=startupinfo,
-            )
-        except Exception as e:
-            cmd_name = config.cmd[0] if isinstance(config.cmd, list) else config.cmd
-            print(f"启动失败 [{cmd_name}]: {e}")
-
-    # 1. 触发底层启动
-    await asyncio.to_thread(_start_process)
-
-    # 2. 如果配置了启动后关闭窗口，立刻开始非阻塞监听
-    if config.after_launch_close:
-        await manage_window_by_title(
-            config.after_launch_close, "close", config.wait_window_timeout
-        )
-
-
-# ==========================================
-# 4. 任务调度器 (Task Dispatcher & Main)
-# ==========================================
-
-
-async def main():
-    """解析配置列表，生成协程并并发执行"""
-
-    await asyncio.gather(*(execute_app_launch(task) for task in STARTUP_TASKS))
-    await asyncio.gather(
-        *(
-            manage_window_by_title(task.title, task.action, task.timeout)
-            for task in ACTION_TASKS
-        )
-    )
-    await execute_app_launch(
-        AppLaunch(
-            cmd=[
-                r"C:\Users\zion\AppData\Local\Programs\AutoHotkey\v2\AutoHotkey64.exe",
-                r"C:\Users\zion\autostart\wechat_auto_login.ahk",
-            ],
-            hide_window=True,
-        )
-    )
+# ---------------- 后置启动任务 (在窗口清理完成后执行，防冲突) ----------------
+POST_STARTUP_TASKS: list[AppLaunch] = [
+    AppLaunch(
+        cmd=[
+            r"C:\Users\zion\AppData\Local\Programs\AutoHotkey\v2\AutoHotkey64.exe",
+            r"C:\Users\zion\autostart\wechat_auto_login.ahk",
+        ],
+        hide_window=True,
+    ),
+]
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except Exception:
+        logger.exception("主调度器发生未捕获异常")
