@@ -142,7 +142,9 @@ if [[ -o zle ]]; then
     }
     \builtin zle -N __zoxide_z_complete_helper
 
-    [[ "${+functions[compdef]}" -ne 0 ]] && \compdef __zoxide_z_complete z
+    if [[ "${+functions[compdef]}" -ne 0 ]]; then
+        \compdef __zoxide_z_complete z
+    fi
 fi
 
 # =============================================================================

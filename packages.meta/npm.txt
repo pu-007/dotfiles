@@ -8,5 +8,5 @@
 ├── prettier-plugin-latex@2.0.1
 ├── prettier@3.8.1
 ├── semver@7.8.6
-└── vite@8.3.8
+└── vite@8.4.1
 
