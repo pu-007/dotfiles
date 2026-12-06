@@ -173,19 +173,26 @@ async def execute_app_launch(config: AppLaunch):
                 os.chdir(original_cwd)
                 return
 
-            flags = subprocess.DETACHED_PROCESS
+            flags = 0
             startupinfo = None
             if config.hide_window:
-                flags |= subprocess.CREATE_NO_WINDOW
+                # 关键：不要与 DETACHED_PROCESS 混用，单独使用 CREATE_NO_WINDOW
+                # 这样子进程（如 nvidia-smi）会继承隐藏控制台，不会弹窗
+                flags = subprocess.CREATE_NO_WINDOW
                 startupinfo = subprocess.STARTUPINFO()
                 startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-                startupinfo.wShowWindow = 0
+                startupinfo.wShowWindow = subprocess.SW_HIDE
+            else:
+                flags = subprocess.CREATE_NEW_CONSOLE
 
             subprocess.Popen(
                 config.cmd,
                 shell=False,
                 close_fds=True,
                 cwd=config.cwd,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
                 creationflags=flags,
                 startupinfo=startupinfo,
             )

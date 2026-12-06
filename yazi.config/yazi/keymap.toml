@@ -26,11 +26,6 @@ on = "<C-d>"
 run = "plugin diff"
 desc = "Diff the selected with the hovered file"
 
-[[mgr.prepend_keymap]]
-on = "\\"
-run = "plugin quicklook"
-desc = "QuickLook file/dir"
-
 ## TODO find a way to open explore then quit yazi automatically
 [[mgr.prepend_keymap]]
 on = "e"
