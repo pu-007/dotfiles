@@ -92,6 +92,7 @@ alias yai="yay -S"
 alias yas="yay -Ss"
 alias yar="yay -Rnsc"
 alias yaif="yay -S --overwrite='*'"
+alias oc="opencode"
 # }}}
 
 # {{{ Navigation
