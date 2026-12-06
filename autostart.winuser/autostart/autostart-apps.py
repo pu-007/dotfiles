@@ -44,6 +44,9 @@ ACTION_TASKS: List[WindowAction] = [
 ]
 
 STARTUP_TASKS: List[AppLaunch] = [
+    # PasteIntoFile
+    # Filee
+    # llama swap
     # ---------------- 娇贵 GUI 软件 (Shell启动) ----------------
     AppLaunch(
         cmd=r"C:\Program Files\Quicker\Quicker.exe",
@@ -79,9 +82,6 @@ STARTUP_TASKS: List[AppLaunch] = [
         cmd=r"C:\ProgramData\chocolatey\lib\eartrumpet\tools\EarTrumpet\EarTrumpet.exe"
     ),
     AppLaunch(r"C:\Users\zion\scoop\apps\window-switcher\current\window-switcher.exe"),
-    AppLaunch(
-        [r"C:\Users\zion\AppData\Local\Programs\QuickLook\QuickLook.exe", "-autorun"]
-    ),
     AppLaunch(r"C:\Users\zion\AppData\Local\TieZ\tiez-app.exe"),
     AppLaunch(r"C:\Program Files\flomo\flomo.exe"),
     AppLaunch(["wt.exe", "-w", "_quake", "-p", "Arch_quake"]),
@@ -100,7 +100,6 @@ STARTUP_TASKS: List[AppLaunch] = [
     AppLaunch(r"C:\Users\zion\AppData\Roaming\AltSnap\AltSnap.exe"),
     AppLaunch(r"C:\Users\zion\Apps\SnowAir\SnowAir-Lite.exe"),
     AppLaunch([r"C:\Program Files (x86)\Stardock\Fences\Fences.exe", "/startup"]),
-    AppLaunch(r"C:\Program Files\Docker\Docker\Docker Desktop.exe"),
     AppLaunch(
         r"C:\Windows\System32\DriverStore\FileRepository\realtekservice.inf_amd64_26f0df01c9da165d\RtkAudUService64.exe"
     ),

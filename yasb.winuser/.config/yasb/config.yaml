@@ -33,14 +33,7 @@ bars:
     widgets:
       left: ["traffic", "memory", "cpu", "gpu"]
       center: ["komorebi_stack"]
-      right:
-        [
-          "media",
-          "github",
-          "obs",
-          "komorebi_active_layout",
-          "komorebi_workspaces",
-        ]
+      right: ["github", "obs", "komorebi_active_layout", "komorebi_workspaces"]
 widgets:
   komorebi_stack:
     type: "komorebi.stack.StackWidget"
@@ -137,26 +130,6 @@ widgets:
         left: 8
         bottom: 0
         right: 8
-  media:
-    type: "yasb.media.MediaWidget"
-    options:
-      label: "{title}"
-      label_alt: "{artist}"
-      max_field_size:
-        label: 30
-        label_alt: 24
-      show_thumbnail: true
-      controls_only: false
-      controls_left: true
-      hide_empty: false
-      thumbnail_alpha: 128
-      thumbnail_padding: 0
-      thumbnail_corner_radius: 0
-      icons:
-        prev_track: "<"
-        next_track: ">"
-        play: "P"
-        pause: "S"
   memory:
     type: "yasb.memory.MemoryWidget"
     options:

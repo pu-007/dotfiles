@@ -29,6 +29,8 @@ $env:SHELL = 'pwsh'
 $env:EDITOR = 'nvim'
 $env:VISUAL = 'nvim'
 
+$env:HF_ENDPOINT="https://hf-mirror.com"
+
 $env:DOTNET_CLI_UI_LANGUAGE = 'zh-CN'
 $env:DOTNET_SYSTEM_GLOBALIZATION_INVARIANT = '0'
 
