@@ -288,7 +288,6 @@ STARTUP_TASKS: list[AppLaunch] = [
             "/prefetch:5",
         ]
     ),
-    AppLaunch([r"C:\Program Files\Tailscale\tailscale-ipn.exe"]),
     # Clash Verge autostart by itself
     AppLaunch(r"C:\Users\zion\AppData\Local\Programs\ZTools\ZTools.exe"),
     AppLaunch([r"C:\Users\zion\AppData\Local\Programs\magpie\magpie.exe", "tray"]),
