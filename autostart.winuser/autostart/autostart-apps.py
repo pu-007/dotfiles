@@ -44,9 +44,7 @@ ACTION_TASKS: List[WindowAction] = [
 ]
 
 STARTUP_TASKS: List[AppLaunch] = [
-    # PasteIntoFile
     # Filee
-    # llama swap
     # ---------------- 娇贵 GUI 软件 (Shell启动) ----------------
     AppLaunch(
         cmd=r"C:\Program Files\Quicker\Quicker.exe",
@@ -123,8 +121,21 @@ STARTUP_TASKS: List[AppLaunch] = [
         cwd=r"C:\Users\zion\Apps\Everything",
     ),
     AppLaunch(
-        r"llama-swap --config C:\Users\zion\Apps\llm\config.yaml --listen 127.0.0.1:8080"
+        [
+            r"llama-swap",
+            "--config",
+            r"C:\Users\zion\Apps\llm\config.yaml",
+            "--listen",
+            r"127.0.0.1:8080",
+        ]
     ),
+    AppLaunch(
+        [
+            r"C:\Program Files (x86)\PasteIntoFile\PasteIntoFile.exe",
+            "tray",
+        ]
+    ),
+    AppLaunch([r"C:\Program Files\Filee\Filee.exe", "--background"]),
 ]
 
 
