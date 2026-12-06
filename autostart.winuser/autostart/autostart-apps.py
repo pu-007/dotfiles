@@ -122,6 +122,9 @@ STARTUP_TASKS: List[AppLaunch] = [
         r"C:\Users\zion\Apps\Everything\Everything.exe",
         cwd=r"C:\Users\zion\Apps\Everything",
     ),
+    AppLaunch(
+        r"llama-swap --config C:\Users\zion\Apps\llm\config.yaml --listen 127.0.0.1:8080"
+    ),
 ]
 
 
