@@ -1,4 +1,8 @@
 7zip
+android-emulator
+android-sdk-build-tools
+android-sdk-cmdline-tools-latest
+android-sdk-platform-tools
 appmenu-gtk-module
 archlinuxcn-keyring
 aria2
@@ -114,6 +118,7 @@ nvidia-settings
 nvidia-utils
 openbsd-netcat
 opencl-mesa
+opencode
 orchis-theme
 otf-libertinus
 pandoc-cli
