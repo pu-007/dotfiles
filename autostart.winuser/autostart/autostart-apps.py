@@ -321,13 +321,13 @@ ACTION_TASKS: list[WindowAction] = [
 
 # ---------------- 后置启动任务 (在窗口清理完成后执行，防冲突) ----------------
 POST_STARTUP_TASKS: list[AppLaunch] = [
-    AppLaunch(
-        cmd=[
-            r"C:\Users\zion\AppData\Local\Programs\AutoHotkey\v2\AutoHotkey64.exe",
-            r"C:\Users\zion\autostart\wechat_auto_login.ahk",
-        ],
-        hide_window=True,
-    ),
+    # AppLaunch(
+    #     cmd=[
+    #         r"C:\Users\zion\AppData\Local\Programs\AutoHotkey\v2\AutoHotkey64.exe",
+    #         r"C:\Users\zion\autostart\wechat_auto_login.ahk",
+    #     ],
+    #     hide_window=True,
+    # ),
 ]
 
 
