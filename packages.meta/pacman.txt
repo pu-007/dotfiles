@@ -116,6 +116,7 @@ nuspell
 nvidia-container-toolkit
 nvidia-settings
 nvidia-utils
+openai-codex
 openbsd-netcat
 opencl-mesa
 opencode
@@ -125,6 +126,7 @@ pandoc-cli
 paru
 payload-dumper-go
 perl-www-robotrules
+pi
 pigz
 pistol-bin
 pixi
