@@ -288,7 +288,7 @@ STARTUP_TASKS: list[AppLaunch] = [
             "/prefetch:5",
         ]
     ),
-    # Clash Verge autostart by itself
+    # Clash Verge and HypoMux autostart by itself
     AppLaunch(r"C:\Users\zion\AppData\Local\Programs\ZTools\ZTools.exe"),
     AppLaunch([r"C:\Users\zion\AppData\Local\Programs\magpie\magpie.exe", "tray"]),
     AppLaunch(
