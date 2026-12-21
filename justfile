@@ -28,9 +28,9 @@ default:
 # 系统维护
 # =============================================================================
 
-# [一键执行] 保护工作区 -> 更新依赖 -> 备份元数据 -> 深度清理 -> 同步远程 -> 恢复本地
+# [一键执行] 保护工作区 -> 更新依赖 -> 备份元数据 -> 清缓存及所有用户回收站 -> 同步远程 -> 恢复本地
 [group('0. 系统维护')]
-refresh: protect update backup cleanup sync-remote restore
+refresh: protect update backup _clean sync-remote restore && _clean-reminder
     @echo -e "\n{{ c_green }}{{ c_bold }}=== Refresh done at $(date +'%H:%M:%S') ==={{ c_reset }}"
 
 # [1/6] 检查并保护工作区状态
@@ -121,23 +121,114 @@ backup:
         echo -e "{{ c_gray }}  ↳ 依赖和元数据无变更，跳过提交。{{ c_reset }}"
     fi
 
-# [4/6] 深度清理系统与开发环境缓存
+alias clean := cleanup
+
+[doc('查看 Home 实际占用和常用缓存，按大小排序')]
 [group('0. 系统维护')]
-cleanup:
+clean-report:
     #!/usr/bin/env bash
-    set -euo pipefail
-    echo -e "\n{{ c_blue }}▶ [4/6] 深度清理系统与开发环境缓存...{{ c_reset }}"
+    du -xhd1 "$HOME" | sort -hr | head -25
+    for dir in "${XDG_CACHE_HOME:-$HOME/.cache}" "${GRADLE_USER_HOME:-$HOME/.gradle}/caches" "${ANDROID_USER_HOME:-$HOME/.android}" "${XDG_DATA_HOME:-$HOME/.local/share}" "${BUN_INSTALL:-$HOME/.bun}/install" "${PUB_CACHE:-$HOME/.pub-cache}"; do
+        if [[ -d $dir ]]; then du -xhd1 "$dir"; fi
+    done | sort -hr | head -35
 
-    [ -d "$HOME/.cache/uv" ] && uv cache clean >/dev/null || true
-    [ -d "$HOME/.cache/pip" ] && pip cache purge >/dev/null || true
-    rm -rf "$HOME/.cache/huggingface/hub" "$HOME/.cache/huggingface/download" 2>/dev/null || true
-    command -v go &>/dev/null && go clean -cache -modcache || true
-    command -v npm &>/dev/null && npm cache clean --force >/dev/null 2>&1 || true
-    command -v yay &>/dev/null && yay -Sc --noconfirm >/dev/null || true
-    command -v scoop &>/dev/null && scoop cleanup -a -g -k >/dev/null 2>&1 || true
-    command -v trash-empty &>/dev/null && { sudo trash-empty -f --all-users 2>/dev/null || trash-empty -f; } || true
+[doc('永久清空所有 Linux 用户的回收站')]
+[group('0. 系统维护')]
+clean-trash:
+    @sudo trash-empty -f --all-users
 
-    echo -e "{{ c_yellow }}  ↳ (提示) Docker 清理建议定期手动检查: ssh root@xxx docker system prune -a -f{{ c_reset }}"
+[doc('清理 Pixi、Python、Go、JS 和系统包缓存，跳过未安装的工具')]
+[group('0. 系统维护')]
+clean-packages:
+    #!/usr/bin/env bash
+    set -eu
+    run_if_installed() {
+        command -v "$1" >/dev/null || return 0
+        "$@" || echo "清理失败，继续执行：$*" >&2
+    }
+    run_if_installed pixi clean cache -y
+    run_if_installed uv cache prune
+    run_if_installed pip cache purge
+    run_if_installed go clean -cache
+    run_if_installed bun pm cache prune
+    run_if_installed pnpm store prune
+    run_if_installed npm cache clean --force
+    run_if_installed yay -Sc --noconfirm
+    run_if_installed scoop cleanup -a -g -k
+
+[doc('清理 pkg 临时目录中超过 30 天的哈希文件及空目录')]
+[group('0. 系统维护')]
+clean-pkg-tmp:
+    #!/usr/bin/env bash
+    set -eu
+    pkg="${XDG_CACHE_HOME:-$HOME/.cache}/pkg"
+    [[ -d $pkg ]] || exit 0
+    find "$pkg" -regextype posix-extended -mindepth 2 -maxdepth 2 -type f -mtime +30 -atime +30 \
+        -regex '.*/tmp-[[:alnum:]]{6}/[0-9a-f]{64}' -delete
+    find "$pkg" -mindepth 1 -maxdepth 1 -type d -name 'tmp-??????' -empty -mtime +30 -delete
+
+[doc('清理 30 天未用的 Gradle 本地构建缓存和旧 daemon 日志，保留依赖及 Wrapper')]
+[group('0. 系统维护')]
+clean-gradle:
+    #!/usr/bin/env bash
+    set -eu
+    gradle="${GRADLE_USER_HOME:-$HOME/.gradle}"
+    build="$gradle/caches/build-cache-1"
+    if [[ -d $build ]]; then
+        find "$build" -regextype posix-extended -maxdepth 1 -type f -mtime +30 -atime +30 -regex '.*/[0-9a-f]{32}' -delete
+    fi
+    if [[ -d $gradle/daemon ]]; then
+        find "$gradle/daemon" -mindepth 2 -maxdepth 2 -type f -name 'daemon-*.out.log' -mtime +30 -delete
+    fi
+
+[doc('清理超过 14 天的验收截图和日志、超过 30 天的 SDK 索引，保留设备和签名')]
+[group('0. 系统维护')]
+clean-android:
+    #!/usr/bin/env bash
+    set -eu
+    qa="${XDG_CACHE_HOME:-$HOME/.cache}/android-qa"
+    if [[ -d $qa ]]; then
+        find "$qa" -mindepth 2 -maxdepth 2 -type f -mtime +14 \( -name 'screen-*.png' -o -name 'emulator.log' -o -name 'adb.log' \) -print -delete
+    fi
+    sdk_cache="${ANDROID_USER_HOME:-$HOME/.android}/cache"
+    if [[ -d $sdk_cache ]]; then
+        find "$sdk_cache" -maxdepth 1 -type f -mtime +30 \( -name 'sdkbin-*' -o -name 'sdkinf-*' \) -delete
+    fi
+
+[doc('按需清空 Bun、uv、Go 模块和 Hugging Face 下载缓存，下次使用需重新下载')]
+[group('0. 系统维护')]
+clean-downloads:
+    #!/usr/bin/env bash
+    set -eu
+    if command -v bun >/dev/null; then bun pm cache rm; fi
+    if command -v uv >/dev/null; then uv cache clean; fi
+    if command -v go >/dev/null; then go clean -modcache; fi
+    cache="${XDG_CACHE_HOME:-$HOME/.cache}/huggingface"
+    rm -rf -- "$cache/hub" "$cache/download"
+
+[doc('按需清空 Dart Pub 包缓存，全局工具可能需要重新激活')]
+[group('0. 系统维护')]
+clean-pub:
+    @dart pub cache clean --force
+
+[doc('按需卸载所有 Playwright 下载的浏览器，使用前需重新安装')]
+[group('0. 系统维护')]
+clean-playwright:
+    @playwright uninstall --all
+
+# [4/6] 清理缓存并永久清空所有 Linux 用户的回收站
+[group('0. 系统维护')]
+cleanup: _clean _clean-reminder
+
+_clean: clean-trash clean-packages clean-pkg-tmp clean-gradle clean-android
+
+_clean-reminder:
+    @printf '\n{{ c_yellow }}可选清理（本次未执行，按需手动运行）{{ c_reset }}\n'
+    @printf '  %-24s %s\n' \
+        'just clean-downloads'  '清空 Bun、uv、Go 模块和 Hugging Face 缓存，下次使用需重新下载' \
+        'just clean-pub'        '清空 Dart Pub 缓存，全局工具可能需要重新激活' \
+        'just clean-playwright' '卸载 Playwright 下载的浏览器，使用前需重新安装'
+    @printf '\n查看磁盘占用：just clean-report\n'
 
 # [5/6] 同步代码至远端仓库 (Pull & Push)
 [group('0. 系统维护')]
