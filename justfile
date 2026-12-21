@@ -156,16 +156,22 @@ clean-packages:
     run_if_installed yay -Sc --noconfirm
     run_if_installed scoop cleanup -a -g -k
 
-[doc('清理 pkg 临时目录中超过 30 天的哈希文件及空目录')]
+[doc('清理 pkg 临时目录中的旧哈希文件及空目录，默认保留 24 小时（PKG_TMP_HOURS）')]
 [group('0. 系统维护')]
 clean-pkg-tmp:
     #!/usr/bin/env bash
     set -eu
+    hours="${PKG_TMP_HOURS:-24}"
+    if [[ ! $hours =~ ^[1-9][0-9]{0,5}$ ]]; then
+        echo 'PKG_TMP_HOURS 必须是 1 到 999999 之间的整数' >&2
+        exit 1
+    fi
+    minutes=$((hours * 60 - 1))
     pkg="${XDG_CACHE_HOME:-$HOME/.cache}/pkg"
     [[ -d $pkg ]] || exit 0
-    find "$pkg" -regextype posix-extended -mindepth 2 -maxdepth 2 -type f -mtime +30 -atime +30 \
+    find "$pkg" -regextype posix-extended -mindepth 2 -maxdepth 2 -type f -mmin "+$minutes" -amin "+$minutes" \
         -regex '.*/tmp-[[:alnum:]]{6}/[0-9a-f]{64}' -delete
-    find "$pkg" -mindepth 1 -maxdepth 1 -type d -name 'tmp-??????' -empty -mtime +30 -delete
+    find "$pkg" -mindepth 1 -maxdepth 1 -type d -name 'tmp-??????' -mmin "+$minutes" -empty -delete
 
 [doc('清理 30 天未用的 Gradle 本地构建缓存和旧 daemon 日志，保留依赖及 Wrapper')]
 [group('0. 系统维护')]
