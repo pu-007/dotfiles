@@ -17,10 +17,20 @@ export DOTFILE_STORE="$HOME/dotfiles"
 export CUDA_HOME="/opt/cuda/"
 export HF_ENDPOINT="https://hf-mirror.com"
 
-export PATH="$HOME/flutter/bin:$HOME/android-sdk/platform-tools:$PATH"
 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
-export ANDROID_HOME=$HOME/android-sdk
-export ANDROID_SDK_ROOT=$HOME/android-sdk
+export ANDROID_HOME=/opt/android-sdk
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+typeset -U path PATH
+path=(
+  "$JAVA_HOME/bin"
+  "$HOME/flutter/bin"
+  "$ANDROID_HOME/platform-tools"
+  "$ANDROID_HOME/emulator"
+  "$ANDROID_HOME/cmdline-tools/latest/bin"
+  "$ANDROID_HOME/build-tools/37.0.0"
+  ${path:#$HOME/android-sdk/*}
+)
+export PATH
 # }}}
 
 # {{{ 2. Shell Options & History
