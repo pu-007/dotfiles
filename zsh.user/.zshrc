@@ -16,6 +16,7 @@ export TERMINFO="/usr/share/terminfo"
 export DOTFILE_STORE="$HOME/dotfiles"
 export CUDA_HOME="/opt/cuda/"
 export HF_ENDPOINT="https://hf-mirror.com"
+export RTK_PROXY_BIND="127.0.0.1:8580"
 
 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
 export ANDROID_HOME=/opt/android-sdk
