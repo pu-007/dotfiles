@@ -52,7 +52,9 @@ just refresh    # 一键系统维护
 | `just sync` / `sync-type` / `sync-app` / `sync-root` | 同步 |
 | `just list` / `stats` / `diff` | 查询 |
 | `just create` | 从现有路径建包 |
-| `just refresh` | 保护 → 更新 → 备份 → 清理 → 远端同步 → 恢复 |
+| `just refresh` | 保护工作区、更新依赖、备份包元数据、清理开发缓存、同步远端并恢复工作区 |
+
+`just refresh` 会更新 Flutter SDK，并刷新 `~/Source` 下的 Gradle 项目依赖；Flutter 项目按锁文件获取依赖。Android SDK 的组件更新会要求确认许可，可运行 `just update-android-sdk`。回收站、Scoop 和 Arch 包缓存清理可分别运行 `just clean-trash`、`just clean-scoop-apps`、`just clean-scoop-global` 和 `just clean-arch-cache`。
 
 `justfile` 顶部 `CONFIRM := "true"` 时，同步前会打印路径映射并要求确认。
 
