@@ -188,6 +188,11 @@ sync-remote:
 restore:
     @cd "{{ dotfiles }}" && python3 scripts.meta/refresh.py restore
 
+# 手动恢复并核对文件后，按完整备份 ID 归档恢复记录，保留 stash
+[group('0. 系统维护')]
+restore-finish oid:
+    @python3 scripts.meta/refresh.py restore-finish {{ quote(oid) }}
+
 # =============================================================================
 # 配置管理（调用 ./wots）
 # =============================================================================

@@ -58,6 +58,12 @@ just refresh    # 一键系统维护
 
 `justfile` 顶部 `CONFIRM := "true"` 时，同步前会打印路径映射并要求确认。
 
+### 刷新中断后恢复工作区
+
+按 Ctrl+C 时，`just refresh` 会尝试恢复工作区和暂存区。进程被强制终止或电脑重启后，若提示有恢复记录，先运行 `just restore`。恢复成功后可重新运行 `just refresh`。
+
+若恢复过程中出现冲突或再次中断，用 `git status` 和脚本提示的 `git stash show -u -p <完整备份ID>` 核对文件。手动恢复并解决冲突后，运行 `just restore-finish <完整备份ID>` 归档记录。该命令保留现有文件和 stash。
+
 引擎开发（`build` / `test` / `lint`）请到 [`../wots-src`](../wots-src)。文档见 [docs/](docs/)。
 
 ---

@@ -4,7 +4,9 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -78,23 +80,35 @@ def upstream(local):
     return remote, ref
 
 
+def save_state(local, saved, phase=''):
+    # Publish a complete record before either Git operation can alter the worktree.
+    record = f'{local} {saved} {phase}'.rstrip()
+    write_file(state, record.encode())
+    directory = os.open(state.parent, os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
 def protect(local):
     step(1, '检查并保护工作区状态')
-    if state.exists():
-        raise RuntimeError('有待恢复的备份，请检查 git stash list 并执行 just restore。')
-    if not status():
+    changes = status().splitlines()
+    if not any(line != '?? scripts.meta/refresh.py' for line in changes):
         print('  ↳ 工作区干净。')
         return
     # Save the unique marker before Git starts so an interrupted push is recoverable.
     marker = 'WOTS_AUTO_STASH_' + uuid.uuid4().hex
-    state.write_text(f'{local} {marker}')
+    save_state(local, marker)
     print(f'  ↳ 备份暂存区、工作区和未跟踪文件 {marker}')
     stash = ['git', 'stash', 'push', '-q', '--include-untracked', '-m', marker]
     if not git('ls-files', '--', 'scripts.meta/refresh.py'):
         stash.extend(['--', '.', ':(exclude)scripts.meta/refresh.py'])
     run(*stash)
     oid = find_stash(marker)
-    state.write_text(f'{local} {oid}')
+    if not oid:
+        raise RuntimeError('Git 未创建备份，请检查 git status。')
+    save_state(local, oid)
     print(f'  ↳ 已备份 {oid}')
     check_clean()
 
@@ -104,25 +118,83 @@ def find_stash(marker):
         oid, _, subject = line.partition(' ')
         if subject.endswith(': ' + marker):
             return oid
-    raise RuntimeError(f'找不到 {marker}，请检查 git status 和 git stash list。')
+    return None
 
 
-def restore():
+def archive_state(saved):
+    state.rename(state.with_name(f'{state.name}.resolved-{saved}'))
+    print(f'  ↳ 恢复记录已归档 {saved}，工作区和 stash 均已保留。')
+
+
+def already_committed(oid):
+    # Legacy records may outlive a manual stash pop followed by a commit.
+    # A separate staged snapshot cannot be inferred from the final commit.
+    if status() or git('diff', '--name-only', oid + '^1', oid + '^2'):
+        return False
+    changed = git('diff', '--no-renames', '--name-only', '-z', oid + '^1', oid)
+    differences = git('diff', '--no-renames', '--name-only', '-z', oid, 'HEAD')
+    changed_paths = set(changed.split('\0')) - {''}
+    if changed_paths.intersection(differences.split('\0')):
+        return False
+    untracked = git('ls-tree', '-rz', oid + '^3')
+    if not untracked:
+        return True
+    return set(untracked.split('\0')) <= set(git('ls-tree', '-rz', 'HEAD').split('\0'))
+
+
+def restore(finished=None):
     step(6, '恢复工作区和暂存区')
     if not state.exists():
         print('  ↳ 无待恢复的备份。')
         return
-    local, saved = state.read_text().split()
-    oid = find_stash(saved) if saved.startswith('WOTS_AUTO_STASH_') else saved
-    print(f'  ↳ 恢复 {oid}')
+    fields = state.read_text().split()
+    if len(fields) != 2 and not (len(fields) == 3 and fields[2] == 'applying'):
+        raise RuntimeError(f'恢复记录损坏，请检查 {state} 和 git stash list。')
+    local, saved = fields[:2]
     check_idle()
     if branch() != local:
         raise RuntimeError(f'请切回 {local} 后执行 just restore。')
+    if re.fullmatch(r'WOTS_AUTO_STASH_[0-9a-f]{32}', saved):
+        oid = find_stash(saved)
+        if not oid:
+            print('  ↳ 未找到本次创建的 stash，请核对 git status。')
+            archive_state(saved)
+            return
+    elif re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', saved):
+        oid = saved
+    else:
+        raise RuntimeError(f'无法识别恢复记录，请检查 {state}。')
+
+    if finished is not None:
+        if finished != oid:
+            raise RuntimeError(f'备份 ID 不匹配，当前备份为 {oid}。')
+        archive_state(oid)
+        return
+
+    manual = (f'请检查 git status 和 git stash show -u -p {oid}。'
+              f'手动恢复并核对后执行 just restore-finish {oid}。')
+    if oid not in git('stash', 'list', '--format=%H').splitlines():
+        exists = subprocess.call(['git', 'cat-file', '-e', oid]) == 0
+        if exists and already_committed(oid):
+            print('  ↳ 备份内容已提交。')
+            archive_state(oid)
+            return
+        if not exists:
+            raise RuntimeError(f'Git 已找不到备份 {oid}。请检查工作区和其他备份。'
+                               f'确认后可执行 just restore-finish {oid} 归档记录。')
+        raise RuntimeError(f'备份已离开 stash 列表。{manual}')
+    if len(fields) == 3:
+        raise RuntimeError(f'上次恢复可能只完成了一部分。{manual}')
+    for path in git('ls-tree', '-rz', '--name-only', oid + '^3').split('\0'):
+        if path and os.path.lexists(path):
+            raise RuntimeError(f'未跟踪文件路径已存在 {path!r}，备份尚未应用。'
+                               f'请保留并移开同名文件后再执行 just restore。{manual}')
+    print(f'  ↳ 恢复 {oid}')
+    save_state(local, oid, 'applying')
     try:
         run('git', 'stash', 'apply', '--index', '-q', oid)
-    except subprocess.CalledProcessError:
-        # Applying a stash can succeed partially. Never replay it automatically.
-        raise RuntimeError(f'恢复可能只完成了一部分。备份 {oid} 已保留，请检查 git status 和 git stash list。') from None
+    except (subprocess.CalledProcessError, KeyboardInterrupt):
+        raise RuntimeError(f'恢复可能只完成了一部分，已保留备份。{manual}') from None
     state.unlink()
     # An unrelated stash may have been created during refresh.
     if git('stash', 'list', '-1', '--format=%H') == oid:
@@ -300,6 +372,8 @@ def write_file(path, data):
         temp = Path(output.name)
         try:
             output.write(data)
+            output.flush()
+            os.fsync(output.fileno())
             output.close()
             if path.exists():
                 shutil.copymode(path, temp)
@@ -377,35 +451,19 @@ def clean(warnings):
             warnings.append(f'{recipe} 清理失败，退出码 {result.returncode}')
 
 
-def refresh():
-    warnings = []
+def refresh(warnings):
+    local = branch()
+    remote, ref = upstream(local)
     try:
-        local = branch()
-        remote, ref = upstream(local)
-        check_idle()
-        with open(git_dir / 'wots-refresh.lock', 'w') as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            failure = None
-            try:
-                protect(local)
-                outputs = update(warnings)
-                step(3, '导出元数据并收集系统自动变更')
-                outputs.update(generate(EXPORTS))
-                save(outputs, commit=True)
-                clean(warnings)
-                sync(local, remote, ref)
-            except (Exception, KeyboardInterrupt) as error:
-                failure = error
-            try:
-                restore()
-            except (Exception, KeyboardInterrupt) as error:
-                failure = RuntimeError(f'{failure}；工作区恢复失败：{error}' if failure else str(error))
-            if failure:
-                raise failure
-    except BlockingIOError:
-        raise RuntimeError('已有 refresh 正在运行。') from None
-    for warning in warnings:
-        print('⚠ ' + warning, file=sys.stderr)
+        protect(local)
+        outputs = update(warnings)
+        step(3, '导出元数据并收集系统自动变更')
+        outputs.update(generate(EXPORTS))
+        save(outputs, commit=True)
+        clean(warnings)
+        sync(local, remote, ref)
+    finally:
+        restore()
     print('\n可选清理，按需手动运行')
     print('  just clean-trash')
     print('  just clean-scoop-apps   清理当前用户 Scoop 旧版本')
@@ -416,21 +474,21 @@ def refresh():
     print('\n=== Refresh done at ' + time.strftime('%H:%M:%S') + ' ===')
 
 
-def main():
-    global git_dir, state
-    git_dir = Path(git('rev-parse', '--absolute-git-dir'))
-    state = git_dir / 'wots-refresh-state'
-    action = sys.argv[1] if len(sys.argv) > 1 else 'refresh'
+def dispatch(action, warnings):
+    # Do this outside refresh's try/finally. Only the owner may auto-restore.
+    if action in ('protect', 'refresh') and state.exists():
+        raise RuntimeError('上次操作留下了恢复记录。请执行 just restore 检查并恢复。')
+    check_idle()
     if action == 'refresh':
-        refresh()
+        refresh(warnings)
     elif action == 'protect':
-        local = branch()
-        check_idle()
-        protect(local)
+        protect(branch())
     elif action == 'restore':
         restore()
+    elif action == 'restore-finish':
+        restore(finished=sys.argv[2])
     elif action == 'update':
-        update([])
+        save(update(warnings), commit=False)
     elif action == 'backup':
         save(generate(EXPORTS), commit=True)
     elif action == 'sync':
@@ -441,9 +499,34 @@ def main():
         raise RuntimeError(f'未知操作 {action}')
 
 
+def main():
+    global git_dir, state
+    git_dir = Path(git('rev-parse', '--absolute-git-dir'))
+    state = git_dir / 'wots-refresh-state'
+    action = sys.argv[1] if len(sys.argv) > 1 else 'refresh'
+    for sig in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(sig, signal.default_int_handler)
+    warnings = []
+    with (git_dir / 'wots-refresh.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError('已有维护命令正在运行，请稍后重试。') from None
+        try:
+            dispatch(action, warnings)
+        finally:
+            for warning in warnings:
+                print('⚠ ' + warning, file=sys.stderr)
+
+
 if __name__ == '__main__':
     try:
         main()
-    except (Exception, KeyboardInterrupt) as error:
+    except KeyboardInterrupt:
+        print('\n操作中断。可执行 just restore 检查恢复记录。', file=sys.stderr)
+        sys.exit(130)
+    except Exception as error:
+        if error.__context__ and not error.__suppress_context__:
+            print(f'刷新中止，{error.__context__}', file=sys.stderr)
         print(f'\n✗ {error}', file=sys.stderr)
         sys.exit(1)
