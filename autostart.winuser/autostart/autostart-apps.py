@@ -264,7 +264,6 @@ STARTUP_TASKS: list[AppLaunch] = [
             r"C:\Users\zion\apps\NeoCapsLockX\CapsLockX.ahk",
         ]
     ),
-    AppLaunch(r"C:\Program Files\YASB\yasb.exe"),
     AppLaunch(
         r"C:\Users\zion\scoop\apps\memreduct\current\memreduct.exe",
         after_launch_close="Mem Reduct",
