@@ -233,7 +233,7 @@ export ZSH_AI_PROMPT_EXTEND="Prefer rg over grep, fd over find, yay over pacman,
   matheusml/zsh-ai \
   jeffreytse/zsh-vi-mode \
   atinit"ZINIT[COMPINIT_OPTS]=-C; zicompinit; zicdreplay" \
-  atload"compdef _adb adb.exe; compdef _files trash-put" \
+  atload"compdef _files trash-put" \
   zdharma-continuum/fast-syntax-highlighting
 # }}}
 
