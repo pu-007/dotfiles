@@ -1,0 +1,57 @@
+# Zion Pu 定制版
+update_check: true
+
+bars:
+  zion-pu:
+    screens:
+      - primary
+    layout: zion
+    edge: top
+    thickness: 48
+    margin: { top: 4, left: 8, right: 8, bottom: 4 }
+    reserve_space: true
+    always_on_top: false
+    backdrop: true
+    animation:
+      type: fade
+      duration: 200
+    widgets:
+      left:
+        - NetworkTraffic
+        - Launchpad
+        - KomorebiWorkspaces
+        - amnweb.komorebicontrol
+        - Media
+        - AudioVisualizer
+      center:
+        - ActiveWindow
+      right:
+        - Memory
+        - Cpu
+        - Gpu
+        - Vram
+        - avodahrwx.drives
+        - Systray
+        - Bluetooth
+        - avodahrwx.displays
+        - Microphone
+        - amnweb.controlcenter
+        - Github
+        - Notifications
+
+  zion-pu-secondary:
+    screens: ["*"]
+    layout: zion
+    edge: top
+    thickness: 48
+    margin: { top: 4, left: 8, right: 8, bottom: 4 }
+    reserve_space: true
+    backdrop: true
+    animation: { type: fade, duration: 200 }
+    widgets:
+      left:
+        - Launchpad
+        - KomorebiWorkspaces
+        - amnweb.komorebicontrol
+      center:
+        - ActiveWindow

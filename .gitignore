@@ -13,3 +13,5 @@ __pycache__/
 
 /pixi-global-env.user/.pixi/bin/
 /pixi-global-env.user/.pixi/envs/
+
+yasb.log

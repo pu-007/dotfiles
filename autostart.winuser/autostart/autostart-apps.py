@@ -310,6 +310,7 @@ STARTUP_TASKS: list[AppLaunch] = [
         ]
     ),
     AppLaunch([r"C:\Program Files\Filee\Filee.exe", "--background"]),
+    AppLaunch(r"C:\Program Files\YASB\yasb.exe"),
 ]
 
 # ---------------- 独立窗口管理任务 (在 STARTUP_TASKS 之后执行) ----------------

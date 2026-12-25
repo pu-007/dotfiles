@@ -1,0 +1,8 @@
+{
+  "id": "zionpu.yasb",
+  "type": "config",
+  "title": "Zion Pu 定制版",
+  "description": "Zion Pu 的本地 YASB 3 配置，显示 Komorebi 工作区、活动窗口、实时网速、NVIDIA GPU 使用率和显存占用。",
+  "version": 1,
+  "released": "2026-12-25"
+}

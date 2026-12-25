@@ -1,0 +1,8 @@
+{
+  "id": "avodahrwx.glazewm",
+  "type": "widget",
+  "title": "GlazeWM: workspaces, direction and mode",
+  "description": "GlazeWM's workspaces, the direction new windows open in, and the active binding mode, each shown only when useful. It hides while GlazeWM isn't running",
+  "version": 1,
+  "released": "2026-12-03"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "avodahrwx.prefs",
+  "type": "widget",
+  "title": "Prefs: a settings panel for your config",
+  "description": "A button that opens one panel for your whole config's settings, offered by its theme, layout and widgets, and saved in a file updates never touch",
+  "version": 2,
+  "released": "2026-12-12"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "amnweb.komorebicontrol",
+  "type": "widget",
+  "title": "Komorebi Control",
+  "description": "Shows komorebi's layout on the bar, with a popup to change it, pause tiling, and start, stop or reload komorebi",
+  "version": 1,
+  "released": "2026-12-23"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "avodahrwx.komorebi",
+  "type": "widget",
+  "title": "Komorebi: workspaces, layout and state",
+  "description": "komorebi's workspaces, a drawing of the active layout with a menu to change it, and komorebi's state with start, stop, reload and pause, each shown only when useful",
+  "version": 1,
+  "released": "2026-12-03"
+}

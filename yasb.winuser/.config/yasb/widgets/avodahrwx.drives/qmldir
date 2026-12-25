@@ -1,0 +1,5 @@
+singleton DrivesState 1.0 DrivesState.qml
+Drives 1.0 Drives.qml
+DiskCard 1.0 DiskCard.qml
+DrivesTooltip 1.0 DrivesTooltip.qml
+PrefsReader 1.0 PrefsReader.qml
