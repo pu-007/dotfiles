@@ -73,6 +73,10 @@ function fix-zsh-history {
   fc -R ~/.zsh_history
   rm ~/.zsh_history_bad
 }
+# function wx: use winc editor to view $args quickly and then exit
+function wx() {
+  winc "$@" && exit
+}
 alias j="just"
 alias als="alias | rg "
 alias b="bat"
