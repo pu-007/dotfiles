@@ -21,7 +21,6 @@ bars:
         - Launchpad
         - KomorebiWorkspaces
         - amnweb.komorebicontrol
-        - Media
         - AudioVisualizer
       center:
         - ActiveWindow
