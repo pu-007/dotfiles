@@ -13,7 +13,6 @@ base-devel
 bat
 binwalk
 bleachbit
-bottom
 btop
 btrfs-progs
 bun
